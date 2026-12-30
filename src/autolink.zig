@@ -1,5 +1,3 @@
-//! Links written as a bare URL, or as a URL or mail address in angle brackets.
-
 const std = @import("std");
 const entity = @import("entity.zig");
 const scan = @import("scan.zig");
@@ -11,7 +9,6 @@ pub const Autolink = struct {
     end: usize,
 };
 
-/// The position of the first link that starts at or after `start`, or `source.len`.
 pub fn find(source: []const u8, start: usize) usize {
     var index = scan.find(source, start, "<:");
     while (index < source.len) : (index = scan.find(source, index + 1, "<:")) {
@@ -20,14 +17,12 @@ pub fn find(source: []const u8, start: usize) usize {
     return source.len;
 }
 
-/// The start of the link that the "<" or ":" at `index` belongs to, if it is not before `start`.
 pub fn startAround(source: []const u8, index: usize, start: usize) ?usize {
     if (source[index] == '<') return if (readBracketed(source, index) != null) index else null;
     const bare = startOfBare(source, index) orelse return null;
     return if (bare >= start) bare else null;
 }
 
-/// Reads the link that starts at `index`, if there is one.
 pub fn readAt(source: []const u8, index: usize) ?Autolink {
     switch (source[index]) {
         '<' => return readBracketed(source, index),
@@ -41,7 +36,6 @@ pub fn readAt(source: []const u8, index: usize) ?Autolink {
     return null;
 }
 
-/// Reads the link at a position that `find` returned. `source` may end before that link does.
 pub fn read(source: []const u8, start: usize) ?Autolink {
     if (source[start] == '<') return readBracketed(source, start);
     const end = endOfBare(source, start);
@@ -57,7 +51,6 @@ pub fn readBracketed(source: []const u8, start: usize) ?Autolink {
     return .{ .text = text, .is_mail = is_mail, .end = close + 1 };
 }
 
-/// The length of the scheme that `text` starts with, if anything follows it.
 fn schemeLen(text: []const u8) ?usize {
     for ([_][]const u8{ "https://", "http://" }) |scheme| {
         if (text.len > scheme.len and std.ascii.startsWithIgnoreCase(text, scheme)) return scheme.len;
@@ -65,7 +58,6 @@ fn schemeLen(text: []const u8) ?usize {
     return null;
 }
 
-/// The start of the bare URL whose scheme ends at `colon`.
 fn startOfBare(source: []const u8, colon: usize) ?usize {
     if (!std.mem.startsWith(u8, source[colon..], "://")) return null;
     for ([_]usize{ "https".len, "http".len }) |len| {
@@ -79,7 +71,6 @@ fn startOfBare(source: []const u8, colon: usize) ?usize {
     return null;
 }
 
-/// Within a word or after a quote, a URL is more likely part of code or markup than a link.
 fn mayPrecedeBare(char: u21) bool {
     return switch (char) {
         '*', '_', '~', '(' => true,
@@ -87,7 +78,6 @@ fn mayPrecedeBare(char: u21) bool {
     };
 }
 
-/// Leaves out punctuation that more likely belongs to the sentence around the URL.
 fn endOfBare(source: []const u8, start: usize) usize {
     var end = start;
     var unclosed: isize = 0;
@@ -101,7 +91,6 @@ fn endOfBare(source: []const u8, start: usize) usize {
         }
         end += char.len;
     }
-    // The scheme or the host stops this loop, since neither ends in any of these.
     while (true) {
         switch (source[end - 1]) {
             '?', '!', '.', ',', ':', '*', '_', '~', '\'' => end -= 1,
@@ -116,7 +105,6 @@ fn endOfBare(source: []const u8, start: usize) usize {
     }
 }
 
-/// Where the reference that ends `text` starts, or else the position of its last character.
 fn startOfEntity(text: []const u8) usize {
     const semicolon = text.len - 1;
     var start = semicolon;
@@ -135,7 +123,6 @@ fn isMail(text: []const u8) bool {
         };
         if (!valid) return false;
     }
-    // Every label is made of letters, digits, and inner hyphens.
     var before: u8 = '.';
     for (text[at + 1 ..]) |byte| {
         const valid = switch (byte) {

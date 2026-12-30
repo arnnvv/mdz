@@ -1,10 +1,7 @@
-//! Character properties with the semantics of JavaScript regular expressions.
-
 const std = @import("std");
 const scan = @import("scan.zig");
 const tables = @import("tables");
 
-/// A packed entry of `tables.properties`; it applies up to the next entry's `first`.
 const Properties = packed struct(u32) {
     category: enum(u3) { visible, letter, mark, number, hidden },
     cased: bool,
@@ -55,12 +52,10 @@ pub fn isMark(char: u21) bool {
     return Properties.of(char).category == .mark;
 }
 
-/// Whether the character is a control, separator, or otherwise has no visible form.
 pub fn isHidden(char: u21) bool {
     return Properties.of(char).category == .hidden;
 }
 
-/// Matches `\s`.
 pub fn isSpace(char: u21) bool {
     return switch (char) {
         '\t'...'\r', ' ', 0xa0, 0x1680, 0x2000...0x200a => true,
@@ -69,7 +64,6 @@ pub fn isSpace(char: u21) bool {
     };
 }
 
-/// Matches the line terminators that `.` rejects. Newlines never reach a line's text.
 fn isSeparator(char: u21) bool {
     return char == 0x2028 or char == 0x2029;
 }
@@ -84,7 +78,6 @@ pub fn containsSeparator(source: []const u8) bool {
 }
 
 pub inline fn trimStart(source: []const u8) []const u8 {
-    // Most text neither starts nor ends with whitespace.
     if (source.len == 0 or std.ascii.isGraphical(source[0])) return source;
     return trimSpaceStart(source);
 }
@@ -123,7 +116,6 @@ fn trimEndWhile(source: []const u8, comptime matches: fn (u21) bool) []const u8 
     return rest;
 }
 
-/// The position of the first whitespace character from `start`, or `source.len`.
 pub fn findSpace(source: []const u8, start: usize) usize {
     var index = start;
     while (index < source.len) {
@@ -138,7 +130,6 @@ pub const Lowercase = struct {
     source: []const u8,
     index: usize = 0,
 
-    /// Every mapping is a single character except İ, whose combining dot is left to the caller.
     pub fn next(iterator: *Lowercase) ?u21 {
         if (iterator.index == iterator.source.len) return null;
         const char = first(iterator.source[iterator.index..]);
@@ -170,7 +161,6 @@ pub const Lowercase = struct {
     }
 };
 
-/// Lowercase, with one form of sigma, so that labels can be compared without regard to case.
 pub fn fold(char: u21) u21 {
     return if (char == 'ς') 'σ' else lowercase(char);
 }

@@ -1,5 +1,3 @@
-//! Pipe tables.
-
 const std = @import("std");
 const scan = @import("scan.zig");
 const unicode = @import("unicode.zig");
@@ -36,7 +34,6 @@ scratch: *Scratch,
 columns: usize,
 alignments: []const Alignment,
 
-/// Opens the table and writes its header row.
 pub fn begin(out: *Output, scratch: *Scratch, header: []const u8, divider: []const u8) Table {
     var count: usize = 0;
     var cells: Cells = .of(divider);
@@ -54,7 +51,6 @@ pub fn begin(out: *Output, scratch: *Scratch, header: []const u8, divider: []con
     return table;
 }
 
-/// Writes a body row, or returns false if the line has a different number of cells.
 pub fn row(table: Table, line: []const u8) bool {
     if (countColumns(line) != table.columns) return false;
     table.writeRow(line, "td");
@@ -102,9 +98,7 @@ pub fn isDivider(line: []const u8, buffer: []u8) bool {
 }
 
 const Cells = struct {
-    /// Null once the last cell has been read.
     rest: ?[]const u8,
-    /// Whether the last cell holds a backslash.
     has_escape: bool = false,
 
     fn of(line: []const u8) Cells {
@@ -113,7 +107,6 @@ const Cells = struct {
         return .{ .rest = std.mem.cutSuffix(u8, opened, "|") orelse opened };
     }
 
-    /// The next cell, with its escapes removed. `buffer` must hold the whole line.
     fn next(cells: *Cells, buffer: []u8) ?[]const u8 {
         const raw = cells.nextRaw() orelse return null;
         return unicode.trim(if (cells.has_escape) unescape(raw, buffer) else raw);

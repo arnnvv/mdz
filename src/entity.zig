@@ -1,9 +1,6 @@
-//! Character references such as "&copy;" and "&#169;".
-
 const std = @import("std");
 
 pub const Entity = struct {
-    /// Null for a named reference, which is left for the browser to decode.
     code: ?u21,
     len: usize,
 };
@@ -11,7 +8,6 @@ pub const Entity = struct {
 const max_name_len = 32;
 const replacement = 0xfffd;
 
-/// Reads the reference at the start of `source`, which begins with "&".
 pub fn read(source: []const u8) ?Entity {
     if (source.len > 1 and source[1] == '#') return readNumeric(source);
     var end: usize = 1;
@@ -21,7 +17,6 @@ pub fn read(source: []const u8) ?Entity {
     return .{ .code = null, .len = end + 1 };
 }
 
-/// Whether `source` starts with a named reference, which is copied as it is.
 pub fn isNamed(source: []const u8) bool {
     const entity = read(source) orelse return false;
     return entity.code == null;

@@ -3,11 +3,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/**
- * Compiles the Markdown renderer. Requires Zig 0.17.1, found through the ZIG environment variable
- * or the PATH. The first argument overrides the output path.
- */
-
 const compiler = process.env["ZIG"] ?? "zig";
 const outputPath = resolve(process.argv[2] ?? "markdown.wasm");
 

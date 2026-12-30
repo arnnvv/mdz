@@ -1,12 +1,9 @@
-//! Pairs the delimiter runs of emphasis by the rules of CommonMark, in linear time.
-
 const std = @import("std");
 const unicode = @import("unicode.zig");
 const Typography = @import("Typography.zig");
 
 const Emphasis = @This();
 
-/// What the delimiter at a position in the source stands for.
 pub const Tag = enum(u8) {
     none,
     open_em,
@@ -16,7 +13,6 @@ pub const Tag = enum(u8) {
     open_del,
     close_del,
 
-    /// How many delimiter characters the tag replaces.
     pub fn len(tag: Tag) usize {
         return switch (tag) {
             .none, .open_em, .close_em => 1,
@@ -57,9 +53,7 @@ pub const Tag = enum(u8) {
 const Opener = struct {
     start: u32,
     run: packed struct(u32) {
-        /// How many of the run's characters are not paired yet.
         unpaired: u29,
-        /// The length of the original run, modulo three.
         remainder: u2,
         closes: bool,
     },
@@ -67,10 +61,8 @@ const Opener = struct {
 
 source: []const u8,
 tags: []Tag,
-/// Runs that may still open emphasis, innermost last.
 openers: []Opener,
 len: usize = 0,
-/// For each kind of closing run, the position before which no opener can match it.
 bottoms: [3][2][3]usize = @splat(@splat(@splat(0))),
 
 /// `marks` is free while delimiters are being paired, so the openers borrow its memory.
@@ -79,13 +71,11 @@ pub fn init(source: []const u8, tags: []Tag, marks: []Typography.Mark) Emphasis 
     return .{ .source = source, .tags = tags, .openers = @ptrCast(marks) };
 }
 
-/// A run of equal delimiters, and what the characters around it let it do.
 pub const Run = struct {
     end: usize,
     opens: bool,
     closes: bool,
 
-    /// Reads the run at `start`, which ends before `limit`.
     pub fn read(source: []const u8, start: usize, limit: usize) Run {
         const marker = source[start];
         var end = start + 1;
@@ -104,7 +94,6 @@ pub const Run = struct {
     }
 };
 
-/// Pairs the run at `start` with the openers before it, and returns the run's end.
 pub fn add(emphasis: *Emphasis, start: usize, limit: usize) usize {
     const run: Run = .read(emphasis.source, start, limit);
     const remainder: u2 = @intCast((run.end - start) % 3);
@@ -119,7 +108,6 @@ pub fn add(emphasis: *Emphasis, start: usize, limit: usize) usize {
     return run.end;
 }
 
-/// Pairs as much of a closing run as possible, and returns where the rest of it starts.
 fn close(emphasis: *Emphasis, start: usize, end: usize, opens: bool, remainder: u2) usize {
     const marker = emphasis.source[start];
     const kind: usize = switch (marker) {
@@ -140,7 +128,6 @@ fn close(emphasis: *Emphasis, start: usize, end: usize, opens: bool, remainder: 
         emphasis.tags[opener.start + opener.run.unpaired] = .opening(marker, count);
         emphasis.tags[index] = .closing(marker, count);
         index += count;
-        // Openers inside the new pair can no longer match anything.
         emphasis.len = if (opener.run.unpaired > 0) position + 1 else position;
     }
     return index;
@@ -161,7 +148,6 @@ fn findOpener(emphasis: *const Emphasis, marker: u8, opens: bool, remainder: u2,
     return null;
 }
 
-/// Whether a run between the two characters leans on the `inner` one.
 fn isFlanking(outer: Side, inner: Side) bool {
     return switch (inner) {
         .space => false,
@@ -170,13 +156,11 @@ fn isFlanking(outer: Side, inner: Side) bool {
     };
 }
 
-/// What kind of character is next to a run.
 const Side = enum {
     space,
     punctuation,
     word,
 
-    /// `byte` is the one next to the run, and `read` decodes its character from `text`.
     inline fn of(byte: u8, text: []const u8, comptime read: anytype) Side {
         return if (byte < 0x80) ascii[byte] else ofChar(read(text).code);
     }

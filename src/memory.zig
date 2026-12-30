@@ -1,5 +1,3 @@
-//! Bump allocation over linear memory. Every render starts from an empty heap.
-
 const std = @import("std");
 
 extern var __heap_base: u8;
@@ -17,7 +15,6 @@ pub fn alloc(comptime T: type, count: usize) []T {
     return @as([*]T, @ptrFromInt(start))[0..count];
 }
 
-/// Everything after the last allocation. It is the only region that can be extended.
 pub fn rest() []u8 {
     return @as([*]u8, @ptrFromInt(heap_end))[0 .. size() - heap_end];
 }

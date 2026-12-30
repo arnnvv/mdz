@@ -1,5 +1,3 @@
-//! Markdown reduced to its text: links and images keep only their label.
-
 const std = @import("std");
 const scan = @import("scan.zig");
 const unicode = @import("unicode.zig");

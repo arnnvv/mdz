@@ -1,5 +1,3 @@
-//! Splits a document into blocks and renders each one.
-
 const std = @import("std");
 const scan = @import("scan.zig");
 const unicode = @import("unicode.zig");
@@ -17,7 +15,6 @@ const max_depth = Inline.max_depth;
 out: *Output,
 scratch: *Scratch,
 
-/// A line of `document`. The line after the last one is empty and starts beyond the end.
 const Line = struct {
     document: []const u8,
     start: usize,
@@ -42,7 +39,6 @@ const Line = struct {
         return .at(line.document, line.end + 1);
     }
 
-    /// Like `next`, but does not look for pipes, which mean nothing in code.
     fn nextOfCode(line: Line) Line {
         const start = line.end + 1;
         const end = @max(start, scan.find(line.document, start, "\n"));
@@ -57,7 +53,6 @@ const Line = struct {
         return if (line.exists()) line.document[line.start..line.end] else "";
     }
 
-    /// The document from this line up to, but not including, the line `end`.
     fn upTo(line: Line, end: Line) []const u8 {
         return if (line.start == end.start) "" else line.document[line.start .. end.start - 1];
     }
@@ -97,7 +92,6 @@ const Fence = struct {
         return std.mem.startsWith(u8, unicode.trimStart(line), fence.marker);
     }
 
-    /// The line that closes the fence whose code begins at `code`, or the one after the last.
     fn findEnd(fence: Fence, code: Line) Line {
         var line = code;
         while (line.exists() and !fence.isClosedBy(line.text())) line = line.nextOfCode();
@@ -123,11 +117,9 @@ const Heading = struct {
 
 const Item = struct {
     indent: usize,
-    /// The digits of an ordered item's marker. Empty for a bullet.
     number: []const u8,
     content: []const u8,
 
-    /// More digits than this may overflow the counters of a browser.
     const max_digits = 9;
 
     fn read(line: []const u8) ?Item {
@@ -168,11 +160,9 @@ const Task = struct {
     }
 };
 
-/// The lines of a quote, without their prefixes.
 const Quote = struct {
     line: Line,
     last: []const u8 = "",
-    /// After a list item, the quote continues without its prefix.
     prefixed: bool = true,
 
     fn next(quote: *Quote) ?[]const u8 {
@@ -190,13 +180,10 @@ const Quote = struct {
 
 const Paragraph = struct {
     content: []const u8,
-    /// The heading level that an underline gives the paragraph.
     level: ?usize,
     next: Line,
 };
 
-/// The content that whitespace separates from a marker. When nothing else follows the marker,
-/// the last whitespace character is the content and the ones before it are the separation.
 fn contentAfterMarker(rest: []const u8) ?[]const u8 {
     const content = unicode.trimStart(rest);
     if (content.len == rest.len) return null;
@@ -215,7 +202,6 @@ fn isRule(line: []const u8, indent: usize) bool {
     return count >= 3;
 }
 
-/// The level of the heading that `line` would make of a paragraph above it.
 inline fn underlineLevel(line: []const u8) ?usize {
     if (line.len == 0 or (line[0] != ' ' and line[0] != '=' and line[0] != '-')) return null;
     return readUnderline(line);
@@ -233,7 +219,6 @@ fn readUnderline(line: []const u8) ?usize {
     return if (std.mem.trimStart(u8, after, " \t").len == 0) level else null;
 }
 
-/// The first bytes of the lines that may be more than a paragraph or the header of a table.
 const may_start_block: [256]bool = table: {
     var bytes: [256]bool = @splat(false);
     for (" >`~#-*_+0123456789") |byte| bytes[byte] = true;
@@ -260,7 +245,6 @@ fn classifyMarked(blocks: Blocks, line: Line, text: []const u8) Block {
     return if (Item.read(text)) |item| .{ .item = item } else .paragraph;
 }
 
-/// A divider without pipes underlines a heading, unless the table has a single column.
 fn isTableHeader(blocks: Blocks, line: Line) bool {
     const divider = line.next();
     return Table.isDivider(divider.text(), blocks.scratch.cell) and
@@ -299,7 +283,6 @@ fn skipTable(header: Line) Line {
     return line;
 }
 
-/// Renders `document`, whose quotes are unwrapped in place.
 pub fn render(blocks: Blocks, document: []u8, depth: usize) void {
     const out = blocks.out;
     if (depth >= max_depth) {
@@ -357,7 +340,6 @@ fn readParagraph(blocks: Blocks, start: Line) Paragraph {
     while (true) {
         const line = last.next();
         if (underlineLevel(line.text())) |level| {
-            // Only whitespace above it leaves the underline as a rule.
             if (unicode.trimStart(last.text()).len > 0) {
                 return .{ .content = start.upTo(line), .level = level, .next = line.next() };
             }
@@ -474,7 +456,6 @@ fn renderList(blocks: Blocks, start: Line, first: Item, depth: usize) Line {
                 following = Item.read(line.text());
             }
         }
-        // A line that reads as an item is never part of a paragraph.
         if (following == null) {
             const end = blocks.skipParagraph(line);
             if (end.start > line.start) {

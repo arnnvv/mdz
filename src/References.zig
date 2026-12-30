@@ -1,5 +1,3 @@
-//! Link reference definitions, held in a hash trie like the one for heading ids.
-
 const std = @import("std");
 const memory = @import("memory.zig");
 const scan = @import("scan.zig");
@@ -11,17 +9,14 @@ const References = @This();
 const Hash = std.hash.SipHash64(1, 3);
 
 const max_label_len = 999;
-/// However short the document, links may expand to this many bytes of targets.
 const min_budget = 100_000;
 
-/// Slices of the document, neither decoded nor escaped.
 pub const Target = url.Target;
 
 pub const Definition = struct {
     label: []const u8,
     target: Target,
 
-    /// Reads a definition, which takes up a whole line.
     pub fn read(line: []const u8) ?Definition {
         const opening = std.mem.trimStart(u8, line, " ");
         if (line.len - opening.len > 3 or !std.mem.startsWith(u8, opening, "[")) return null;
@@ -47,7 +42,6 @@ unused: []Node = &.{},
 /// long target would make the output quadratic.
 budget: usize = 0,
 
-/// Makes room for every definition that `document` could hold. Returns false if there are none.
 pub fn prepare(references: *References, document: []const u8) bool {
     var count: usize = 0;
     var index = scan.find(document, 0, "]");
@@ -62,7 +56,6 @@ pub fn prepare(references: *References, document: []const u8) bool {
     return true;
 }
 
-/// Records a definition, unless an earlier one has the same label.
 pub fn add(references: *References, definition: Definition) void {
     const hash = hashOf(definition.label);
     const link = references.locate(definition.label, hash);
@@ -73,7 +66,6 @@ pub fn add(references: *References, definition: Definition) void {
     link.* = node;
 }
 
-/// The target defined for `label`, which excludes its brackets.
 pub fn find(references: *References, label: []const u8) ?Target {
     if (references.root == null or labelLen(label) != label.len) return null;
     const trimmed = unicode.trim(label);
@@ -87,7 +79,6 @@ pub fn find(references: *References, label: []const u8) ?Target {
     return target;
 }
 
-/// The link that holds the node for `label`, or that would hold it.
 fn locate(references: *References, label: []const u8, hash: u64) *?*Node {
     var path = hash;
     var link = &references.root;
@@ -99,15 +90,12 @@ fn locate(references: *References, label: []const u8, hash: u64) *?*Node {
     return link;
 }
 
-/// The length of the label that `source` starts with. It ends before the first bracket that is
-/// not escaped, or where it would become too long.
 fn labelLen(source: []const u8) usize {
     const end = @min(source.len, max_label_len);
     var index: usize = 0;
     while (true) {
         index = scan.find(source[0..end], index, "\\[]");
         if (index == end or source[index] != '\\') return index;
-        // An escaped character outside ASCII continues with bytes that are not special.
         index += 2;
         if (index >= end) return end;
     }
@@ -129,7 +117,6 @@ fn isSameLabel(a: []const u8, b: []const u8) bool {
     return right.next() == null;
 }
 
-/// The characters of a trimmed label, ignoring case and the amount of whitespace.
 const Folded = struct {
     rest: []const u8,
 

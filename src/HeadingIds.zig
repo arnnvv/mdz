@@ -12,7 +12,6 @@ const HeadingIds = @This();
 const Hash = std.hash.SipHash64(1, 3);
 
 pub const Node = struct {
-    /// Where the id was first written in the output.
     start: usize,
     len: usize,
     occurrences: usize,
@@ -21,7 +20,6 @@ pub const Node = struct {
 
 root: ?*Node = null,
 
-/// Writes the id of a heading, numbered if an earlier heading had the same one.
 pub fn write(ids: *HeadingIds, out: *Output, scratch: *Scratch, heading: []const u8) void {
     const start = out.len;
     const plain = PlainText.of(heading, scratch.plain);

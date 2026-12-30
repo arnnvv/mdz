@@ -1,32 +1,33 @@
 # markdown-zig
 
-The Markdown renderer behind [arnnvv.com](https://www.arnnvv.com), written in Zig and compiled to WebAssembly with SIMD, bounds checks, and no host imports.
+Fast Markdown parser in Zig, compiled to WASM. I use it for my blog, [arnnvv.com](https://www.arnnvv.com).
+
+A 6 KB post takes about 3 µs on my Mac.
 
 ## Build
 
-Requires Zig 0.17.1 and Bun 1.5.0, whose Unicode data the build uses for its character tables.
+You need Zig 0.17.1 and Bun 1.5.0.
 
 ```sh
 bun build.ts
-shasum -a 256 markdown.wasm
 ```
 
-Set `ZIG` to use a compiler that is not on the `PATH`, and pass a path to write the output elsewhere.
+## Use
 
-SHA-256: `8d8740868f17445408706fa0ad9b078ba86e78efa3e98035afc6a485333d1e0c`
+```js
+const { instance } = await WebAssembly.instantiateStreaming(fetch("markdown.wasm"));
+const { memory, allocate, render, output } = instance.exports;
 
-The site vendors the result as `src/lib/markdown.wasm`, and its admin as `src/client/markdown.wasm`. Update both together. The site's `src/lib/render.test.ts` holds the tests.
+const markdown = new TextEncoder().encode("# hi");
+const input = allocate(markdown.length);
+new Uint8Array(memory.buffer, input, markdown.length).set(markdown);
 
-## Dialect
+const length = render(markdown.length);
+const html = new TextDecoder().decode(new Uint8Array(memory.buffer, output(), length));
+```
 
-Emphasis, code spans, links, and setext headings follow CommonMark, with the tables, task lists, strikethrough, and bare `http(s)` links of GitHub. It differs in these ways:
+## What's different
 
-- Raw HTML is always escaped.
-- Links may only be `http`, `https`, `mailto`, or relative. URLs are decoded once, then classified and written in that decoded form.
-- Link definitions take one line and count only at the top level of the document.
-
-## Interface
-
-1. `allocate(capacity)` returns the address of an input buffer.
-2. Write UTF-8 Markdown there, then call `render(length)`, which returns the length of the HTML.
-3. Read that many bytes at `output()`. They stay valid until the next `allocate`.
+- Raw HTML gets escaped, always.
+- Links can only be `http`, `https`, `mailto` or relative.
+- `[label]: url` has to fit on one line, and doesn't work inside quotes or lists.

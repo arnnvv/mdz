@@ -1,6 +1,3 @@
-//! WebAssembly interface: call `allocate`, write UTF-8 Markdown at the returned
-//! address, call `render` with its length, then read that many bytes at `output`.
-
 const std = @import("std");
 const memory = @import("memory.zig");
 const scan = @import("scan.zig");
@@ -35,7 +32,6 @@ export fn output() [*]const u8 {
     return html.buffer.ptr;
 }
 
-/// Turns "\r\n" and "\r" into "\n", compacting the text in place.
 fn normalizeNewlines(source: []u8) []u8 {
     var index = scan.find(source, 0, "\r");
     var end = index;

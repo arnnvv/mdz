@@ -1,5 +1,3 @@
-//! Smart quotes and ellipses within a run of plain text.
-
 const std = @import("std");
 const autolink = @import("autolink.zig");
 const entity = @import("entity.zig");
@@ -9,11 +7,8 @@ const Output = @import("Output.zig");
 
 const Typography = @This();
 
-/// Bytes that end a run because they may start an inline construct.
 const special = "\\`![*_~\n";
-/// Bytes that may belong to an automatic link, which ends a run too.
 const link = "<:";
-/// Bytes that may start a mark. The last one leads ‘ and ’ in UTF-8.
 const candidates = "'\".\xe2";
 
 const Kind = enum(u8) {
@@ -51,11 +46,8 @@ pub const Mark = struct {
 buffer: []Mark,
 len: usize = 0,
 
-/// Writes the run that begins at `start` and returns its end. Bytes that turn out to be plain text
-/// do not end the run as long as it has no marks to pair, and neither do apostrophes within words.
 pub fn render(out: *Output, buffer: []Mark, source: []const u8, start: usize) usize {
     var index = start;
-    // Where the character before an apostrophe may start.
     var available = start;
     while (true) {
         index = out.copyUntilWhere(source, index, special ++ "&>" ++ link ++ candidates, isActive);
@@ -68,7 +60,6 @@ pub fn render(out: *Output, buffer: []Mark, source: []const u8, start: usize) us
             '>' => out.entity('>'),
             '<', ':' => |byte| {
                 if (autolink.startAround(source, index, start)) |end| {
-                    // The scheme of a bare URL has been copied already.
                     out.len -= index - end;
                     return end;
                 }
@@ -107,7 +98,6 @@ pub fn render(out: *Output, buffer: []Mark, source: []const u8, start: usize) us
     return end;
 }
 
-/// Whether the byte at `index`, which is one of those that `render` looks for, is not plain text.
 inline fn isActive(source: []const u8, index: usize) bool {
     const rest = source[index..];
     return switch (rest[0]) {
@@ -115,21 +105,17 @@ inline fn isActive(source: []const u8, index: usize) bool {
         '.' => std.mem.startsWith(u8, rest, "..."),
         ':' => std.mem.startsWith(u8, rest, "://"),
         '!' => std.mem.startsWith(u8, rest, "!["),
-        // Two spaces make a hard break.
         '\n' => index > 0 and source[index - 1] == ' ',
         candidates[candidates.len - 1] => std.mem.startsWith(u8, rest, "‘") or std.mem.startsWith(u8, rest, "’"),
         else => true,
     };
 }
 
-/// Whether the apostrophe at `index` stands between two ASCII letters. `curlApostrophes` would curl
-/// it too, and none of the other rules could change it.
 inline fn isWithinWord(source: []const u8, index: usize, available: usize) bool {
     return index > available and index + 1 < source.len and
         std.ascii.isAlphabetic(source[index - 1]) and std.ascii.isAlphabetic(source[index + 1]);
 }
 
-/// Records every mark from `start` up to the end of the run, and returns that position.
 fn collect(typography: *Typography, source: []const u8, start: usize, run_start: usize) usize {
     const set = special ++ link ++ candidates;
     var index = scan.find(source, start, set);
@@ -165,7 +151,6 @@ fn add(typography: *Typography, source: []const u8, start: usize) void {
     typography.len += 1;
 }
 
-/// Curls apostrophes between two letters or numbers. Each character joins one apostrophe at most.
 fn curlApostrophes(marks: []Mark, run: []const u8, start: usize) void {
     var available = start;
     for (marks) |*mark| {
@@ -179,7 +164,6 @@ fn curlApostrophes(marks: []Mark, run: []const u8, start: usize) void {
     }
 }
 
-/// Curls straight marks two at a time, skipping pairs with nothing between them.
 fn curlPairs(marks: []Mark, straight: Kind, left: Kind, right: Kind) void {
     var pending: ?*Mark = null;
     for (marks) |*mark| {
@@ -198,7 +182,6 @@ fn curlPairs(marks: []Mark, straight: Kind, left: Kind, right: Kind) void {
     }
 }
 
-/// Corrects the direction of two marks that enclose a single digit.
 fn flipAroundDigit(marks: []Mark, run: []const u8, from: [2]Kind, suffix: []const u8, to: [2]Kind) void {
     var index: usize = 1;
     while (index < marks.len) : (index += 1) {
