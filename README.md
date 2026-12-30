@@ -11,9 +11,19 @@ bun build.ts
 shasum -a 256 markdown.wasm
 ```
 
-SHA-256: `def73dd4cc4574656052537c0e3bb7ce6eeb26ebb1791b23d3f78392c8028da2`
+Set `ZIG` to use a compiler that is not on the `PATH`, and pass a path to write the output elsewhere.
 
-The site vendors the result as `src/lib/markdown.wasm`. Its `src/lib/render.test.ts` holds the tests.
+SHA-256: `8d8740868f17445408706fa0ad9b078ba86e78efa3e98035afc6a485333d1e0c`
+
+The site vendors the result as `src/lib/markdown.wasm`, and its admin as `src/client/markdown.wasm`. Update both together. The site's `src/lib/render.test.ts` holds the tests.
+
+## Dialect
+
+Emphasis, code spans, links, and setext headings follow CommonMark, with the tables, task lists, strikethrough, and bare `http(s)` links of GitHub. It differs in these ways:
+
+- Raw HTML is always escaped.
+- Links may only be `http`, `https`, `mailto`, or relative. URLs are decoded once, then classified and written in that decoded form.
+- Link definitions take one line and count only at the top level of the document.
 
 ## Interface
 

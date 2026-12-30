@@ -20,10 +20,13 @@ export fn allocate(capacity: usize) [*]u8 {
 }
 
 export fn render(length: usize) usize {
-    const source = normalizeNewlines(input[0..length]);
-    var scratch: Scratch = .init(source.len);
+    const newlines, const returns, const brackets = scan.count(input[0..length], "\n\r]");
+    const source = if (returns > 0) normalizeNewlines(input[0..length]) else input[0..length];
+    var scratch: Scratch = .init(source.len, newlines + returns + 1, brackets);
+    const blocks: Blocks = .{ .out = &html, .scratch = &scratch };
+    if (brackets > 0 and scratch.references.prepare(source)) blocks.collectDefinitions(source);
+    // The output takes the rest of the memory, so nothing can be allocated from here on.
     html = .{ .buffer = memory.rest() };
-    var blocks: Blocks = .{ .out = &html, .scratch = &scratch };
     blocks.render(source, 0);
     return html.len;
 }

@@ -1,6 +1,8 @@
 //! Smart quotes and ellipses within a run of plain text.
 
 const std = @import("std");
+const autolink = @import("autolink.zig");
+const entity = @import("entity.zig");
 const scan = @import("scan.zig");
 const unicode = @import("unicode.zig");
 const Output = @import("Output.zig");
@@ -9,6 +11,8 @@ const Typography = @This();
 
 /// Bytes that end a run because they may start an inline construct.
 const special = "\\`![*_~\n";
+/// Bytes that may belong to an automatic link, which ends a run too.
+const link = "<:";
 /// Bytes that may start a mark. The last one leads ‘ and ’ in UTF-8.
 const candidates = "'\".\xe2";
 
@@ -47,29 +51,45 @@ pub const Mark = struct {
 buffer: []Mark,
 len: usize = 0,
 
-/// Writes the run that begins at `start` and returns its end.
+/// Writes the run that begins at `start` and returns its end. Bytes that turn out to be plain text
+/// do not end the run as long as it has no marks to pair, and neither do apostrophes within words.
 pub fn render(out: *Output, buffer: []Mark, source: []const u8, start: usize) usize {
     var index = start;
+    // Where the character before an apostrophe may start.
+    var available = start;
     while (true) {
-        index = out.copyUntil(source, index, special ++ "&<>" ++ candidates);
+        index = out.copyUntilWhere(source, index, special ++ "&>" ++ link ++ candidates, isActive);
         if (index == source.len) return index;
         switch (source[index]) {
-            '&', '<', '>' => |byte| out.entity(byte),
-            '.' => {
-                if (std.mem.startsWith(u8, source[index..], "...")) break;
-                out.markup(".");
+            '&' => {
+                index += out.reference(source[index..]);
+                continue;
             },
-            '\'', '"', candidates[candidates.len - 1] => break,
+            '>' => out.entity('>'),
+            '<', ':' => |byte| {
+                if (autolink.startAround(source, index, start)) |end| {
+                    // The scheme of a bare URL has been copied already.
+                    out.len -= index - end;
+                    return end;
+                }
+                if (byte == '<') out.entity('<') else out.markup(":");
+            },
+            '\'' => {
+                if (!isWithinWord(source, index, available)) break;
+                out.markup("’");
+                available = index + 2;
+            },
+            '"', '.', candidates[candidates.len - 1] => break,
             else => return index,
         }
         index += 1;
     }
 
     var typography: Typography = .{ .buffer = buffer };
-    const end = typography.collect(source, index);
+    const end = typography.collect(source, index, start);
     const run = source[0..end];
     const marks = typography.buffer[0..typography.len];
-    curlApostrophes(marks, run, start);
+    curlApostrophes(marks, run, available);
     curlPairs(marks, .apostrophe, .left_single, .right_single);
     curlPairs(marks, .quote, .left_double, .right_double);
     flipAroundDigit(marks, run, .{ .left_single, .right_single }, "s", .{ .right_single, .right_single });
@@ -77,22 +97,46 @@ pub fn render(out: *Output, buffer: []Mark, source: []const u8, start: usize) us
     flipAroundDigit(marks, run, .{ .right_single, .apostrophe }, "", .{ .left_single, .right_single });
 
     for (marks) |mark| {
-        out.text(run[index..mark.start]);
+        out.prose(run[index..mark.start]);
         switch (mark.kind) {
             inline else => |kind| out.markup(comptime kind.html()),
         }
         index = mark.end();
     }
-    out.text(run[index..]);
+    out.prose(run[index..]);
     return end;
 }
 
-/// Records every mark up to the next special byte, and returns that byte's position.
-fn collect(typography: *Typography, source: []const u8, start: usize) usize {
-    var index = scan.find(source, start, special ++ candidates);
-    while (index < source.len) : (index = scan.find(source, index + 1, special ++ candidates)) {
+/// Whether the byte at `index`, which is one of those that `render` looks for, is not plain text.
+inline fn isActive(source: []const u8, index: usize) bool {
+    const rest = source[index..];
+    return switch (rest[0]) {
+        '&' => !entity.isNamed(rest),
+        '.' => std.mem.startsWith(u8, rest, "..."),
+        ':' => std.mem.startsWith(u8, rest, "://"),
+        '!' => std.mem.startsWith(u8, rest, "!["),
+        // Two spaces make a hard break.
+        '\n' => index > 0 and source[index - 1] == ' ',
+        candidates[candidates.len - 1] => std.mem.startsWith(u8, rest, "‘") or std.mem.startsWith(u8, rest, "’"),
+        else => true,
+    };
+}
+
+/// Whether the apostrophe at `index` stands between two ASCII letters. `curlApostrophes` would curl
+/// it too, and none of the other rules could change it.
+inline fn isWithinWord(source: []const u8, index: usize, available: usize) bool {
+    return index > available and index + 1 < source.len and
+        std.ascii.isAlphabetic(source[index - 1]) and std.ascii.isAlphabetic(source[index + 1]);
+}
+
+/// Records every mark from `start` up to the end of the run, and returns that position.
+fn collect(typography: *Typography, source: []const u8, start: usize, run_start: usize) usize {
+    const set = special ++ link ++ candidates;
+    var index = scan.find(source, start, set);
+    while (index < source.len) : (index = scan.find(source, index + 1, set)) {
         switch (source[index]) {
             '\'', '"', '.', candidates[candidates.len - 1] => typography.add(source, index),
+            '<', ':' => if (autolink.startAround(source, index, run_start)) |end| return end,
             else => return index,
         }
     }

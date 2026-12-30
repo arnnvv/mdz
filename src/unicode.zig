@@ -83,7 +83,13 @@ pub fn containsSeparator(source: []const u8) bool {
     return false;
 }
 
-pub fn trimStart(source: []const u8) []const u8 {
+pub inline fn trimStart(source: []const u8) []const u8 {
+    // Most text neither starts nor ends with whitespace.
+    if (source.len == 0 or std.ascii.isGraphical(source[0])) return source;
+    return trimSpaceStart(source);
+}
+
+fn trimSpaceStart(source: []const u8) []const u8 {
     var rest = source;
     while (rest.len > 0) {
         const char = first(rest);
@@ -93,15 +99,17 @@ pub fn trimStart(source: []const u8) []const u8 {
     return rest;
 }
 
-pub fn trimEnd(source: []const u8) []const u8 {
+pub inline fn trimEnd(source: []const u8) []const u8 {
+    if (source.len == 0 or std.ascii.isGraphical(source[source.len - 1])) return source;
     return trimEndWhile(source, isSpace);
 }
 
-pub fn trimEndSeparators(source: []const u8) []const u8 {
+pub inline fn trimEndSeparators(source: []const u8) []const u8 {
+    if (source.len == 0 or source[source.len - 1] < 0x80) return source;
     return trimEndWhile(source, isSeparator);
 }
 
-pub fn trim(source: []const u8) []const u8 {
+pub inline fn trim(source: []const u8) []const u8 {
     return trimEnd(trimStart(source));
 }
 
@@ -161,6 +169,11 @@ pub const Lowercase = struct {
         return true;
     }
 };
+
+/// Lowercase, with one form of sigma, so that labels can be compared without regard to case.
+pub fn fold(char: u21) u21 {
+    return if (char == 'ς') 'σ' else lowercase(char);
+}
 
 fn lowercase(char: u21) u21 {
     if (char < 0x80) return std.ascii.toLower(@intCast(char));

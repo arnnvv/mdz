@@ -45,7 +45,7 @@ pub fn begin(out: *Output, scratch: *Scratch, header: []const u8, divider: []con
     const table: Table = .{
         .out = out,
         .scratch = scratch,
-        .columns = Cells.count(header),
+        .columns = countColumns(header),
         .alignments = scratch.alignments[0..count],
     };
     out.markup("<div class=\"prose-table-wrap\"><table><thead>");
@@ -56,7 +56,7 @@ pub fn begin(out: *Output, scratch: *Scratch, header: []const u8, divider: []con
 
 /// Writes a body row, or returns false if the line has a different number of cells.
 pub fn row(table: Table, line: []const u8) bool {
-    if (Cells.count(line) != table.columns) return false;
+    if (countColumns(line) != table.columns) return false;
     table.writeRow(line, "td");
     return true;
 }
@@ -82,6 +82,15 @@ fn writeRow(table: Table, line: []const u8, comptime tag: []const u8) void {
     out.markup("</tr>");
 }
 
+pub fn countColumns(line: []const u8) usize {
+    var cells: Cells = .of(line);
+    const pipes, const escapes = scan.count(cells.rest.?, "|\\");
+    if (escapes == 0) return pipes + 1;
+    var count: usize = 0;
+    while (cells.nextRaw() != null) count += 1;
+    return count;
+}
+
 pub fn isDivider(line: []const u8, buffer: []u8) bool {
     var cells: Cells = .of(line);
     while (cells.next(buffer)) |cell| {
@@ -95,6 +104,8 @@ pub fn isDivider(line: []const u8, buffer: []u8) bool {
 const Cells = struct {
     /// Null once the last cell has been read.
     rest: ?[]const u8,
+    /// Whether the last cell holds a backslash.
+    has_escape: bool = false,
 
     fn of(line: []const u8) Cells {
         const trimmed = unicode.trim(line);
@@ -102,21 +113,15 @@ const Cells = struct {
         return .{ .rest = std.mem.cutSuffix(u8, opened, "|") orelse opened };
     }
 
-    fn count(line: []const u8) usize {
-        var cells: Cells = .of(line);
-        var total: usize = 0;
-        while (cells.nextRaw() != null) total += 1;
-        return total;
-    }
-
     /// The next cell, with its escapes removed. `buffer` must hold the whole line.
     fn next(cells: *Cells, buffer: []u8) ?[]const u8 {
         const raw = cells.nextRaw() orelse return null;
-        return unicode.trim(unescape(raw, buffer));
+        return unicode.trim(if (cells.has_escape) unescape(raw, buffer) else raw);
     }
 
     fn nextRaw(cells: *Cells) ?[]const u8 {
         const rest = cells.rest orelse return null;
+        cells.has_escape = false;
         var index: usize = 0;
         while (true) {
             index = scan.find(rest, index, "|\\");
@@ -128,13 +133,13 @@ const Cells = struct {
                 cells.rest = rest[index + 1 ..];
                 return rest[0..index];
             }
+            cells.has_escape = true;
             index += 2;
         }
     }
 };
 
 fn unescape(raw: []const u8, buffer: []u8) []const u8 {
-    if (!scan.contains(raw, "\\")) return raw;
     var len: usize = 0;
     var escaped = false;
     for (raw) |byte| {

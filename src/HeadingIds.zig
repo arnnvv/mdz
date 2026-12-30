@@ -24,10 +24,22 @@ root: ?*Node = null,
 /// Writes the id of a heading, numbered if an earlier heading had the same one.
 pub fn write(ids: *HeadingIds, out: *Output, scratch: *Scratch, heading: []const u8) void {
     const start = out.len;
-    var characters: unicode.Lowercase = .{ .source = PlainText.of(heading, scratch.plain) };
+    const plain = PlainText.of(heading, scratch.plain);
+    if (!out.asciiId(plain)) writeCharacters(out, plain);
+
+    const node = ids.find(out, scratch, start);
+    if (node.occurrences > 0) {
+        out.markup("-");
+        out.number(node.occurrences);
+    }
+    node.occurrences += 1;
+}
+
+fn writeCharacters(out: *Output, plain: []const u8) void {
+    var characters: unicode.Lowercase = .{ .source = plain };
     while (characters.next()) |char| {
         switch (char) {
-            ' ' => out.markup("-"),
+            ' ', '\n' => out.markup("-"),
             '-', '_' => out.markup(&.{@intCast(char)}),
             'İ' => out.markup("i\u{307}"),
             else => if (unicode.isLetterOrNumber(char) or unicode.isMark(char)) {
@@ -37,13 +49,6 @@ pub fn write(ids: *HeadingIds, out: *Output, scratch: *Scratch, heading: []const
             },
         }
     }
-
-    const node = ids.find(out, scratch, start);
-    if (node.occurrences > 0) {
-        out.markup("-");
-        out.number(node.occurrences);
-    }
-    node.occurrences += 1;
 }
 
 fn find(ids: *HeadingIds, out: *Output, scratch: *Scratch, start: usize) *Node {

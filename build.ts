@@ -3,7 +3,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/** Compiles the Markdown renderer. Requires Zig 0.17.1. */
+/**
+ * Compiles the Markdown renderer. Requires Zig 0.17.1, found through the ZIG environment variable
+ * or the PATH. The first argument overrides the output path.
+ */
+
+const compiler = process.env["ZIG"] ?? "zig";
+const outputPath = resolve(process.argv[2] ?? "markdown.wasm");
 
 const categories = [/[\p{P}\p{S}]/u, /\p{L}/u, /\p{M}/u, /\p{N}/u, /[\p{C}\p{Z}]/u];
 const dottedCapitalI = 0x130;
@@ -50,7 +56,7 @@ try {
   const tablesPath = join(directory, "tables.zig");
   await writeFile(tablesPath, tables);
   execFileSync(
-    "zig",
+    compiler,
     [
       "build-exe",
       "-target",
@@ -68,7 +74,7 @@ try {
       "tables",
       `-Mroot=${resolve("src/root.zig")}`,
       `-Mtables=${tablesPath}`,
-      `-femit-bin=${resolve("markdown.wasm")}`,
+      `-femit-bin=${outputPath}`,
     ],
     { cwd: directory, stdio: "inherit" },
   );
