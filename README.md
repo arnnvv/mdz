@@ -1,6 +1,6 @@
-# markdown-zig
+# mdz
 
-Fast Markdown parser in Zig, compiled to WASM. I use it for my blog, [arnnvv.com](https://www.arnnvv.com).
+Fast Markdown parser in Zig, compiled to WASM.
 
 A 6 KB post takes about 3 µs on my Mac.
 
