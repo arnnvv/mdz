@@ -106,7 +106,7 @@ pub fn resolve(source: []const u8, buffer: []u8) Url {
     const text = decode(source, buffer);
     if (isHttps(text)) return .{ .kind = .web, .text = text };
     var prefix: [prefix_len]u8 = undefined;
-    return .{ .kind = kindOf(normalizedPrefix(text, &prefix)), .text = text };
+    return .{ .kind = kindOf(text, normalizedPrefix(text, &prefix)), .text = text };
 }
 
 inline fn isHttps(url: []const u8) bool {
@@ -118,7 +118,7 @@ inline fn isHttps(url: []const u8) bool {
 
 const prefix_len = 8;
 
-fn kindOf(prefix: []const u8) Kind {
+fn kindOf(url: []const u8, prefix: []const u8) Kind {
     const startsWith = std.mem.startsWith;
     if (startsWith(u8, prefix, "https://") or startsWith(u8, prefix, "http://")) return .web;
     if (startsWith(u8, prefix, "mailto:")) return .mail;
@@ -126,7 +126,17 @@ fn kindOf(prefix: []const u8) Kind {
     for ([_][]const u8{ "#", "/", "./", "../" }) |start| {
         if (startsWith(u8, prefix, start)) return .relative;
     }
-    return .unsafe;
+    return if (prefix.len > 0 and startsWithPath(url)) .relative else .unsafe;
+}
+
+/// Whether `url` has nothing in its first segment that could make it a scheme, a host, or prose.
+fn startsWithPath(url: []const u8) bool {
+    const end = scan.find(url, 0, "/?#:&\\ \t\n");
+    if (end == url.len) return true;
+    return switch (url[end]) {
+        '/', '?', '#' => true,
+        else => false,
+    };
 }
 
 fn normalizedPrefix(url: []const u8, prefix: *[prefix_len]u8) []const u8 {

@@ -51,10 +51,9 @@ pub fn begin(out: *Output, scratch: *Scratch, header: []const u8, divider: []con
     return table;
 }
 
-pub fn row(table: Table, line: []const u8) bool {
-    if (countColumns(line) != table.columns) return false;
+/// A row may have too few cells, which leaves the last columns empty, or too many, which are ignored.
+pub fn row(table: Table, line: []const u8) void {
     table.writeRow(line, "td");
-    return true;
 }
 
 pub fn end(table: Table) void {
@@ -66,7 +65,8 @@ fn writeRow(table: Table, line: []const u8, comptime tag: []const u8) void {
     out.markup("<tr>");
     var column: usize = 0;
     var cells: Cells = .of(line);
-    while (cells.next(table.scratch.cell)) |cell| : (column += 1) {
+    while (column < table.columns) : (column += 1) {
+        const cell = cells.next(table.scratch.cell) orelse break;
         out.markup("<" ++ tag);
         if (column < table.alignments.len) switch (table.alignments[column]) {
             inline else => |alignment| out.markup(comptime alignment.attribute()),
@@ -99,7 +99,7 @@ pub fn isDivider(line: []const u8, buffer: []u8) bool {
 
 const Cells = struct {
     rest: ?[]const u8,
-    has_escape: bool = false,
+    has_escaped_pipe: bool = false,
 
     fn of(line: []const u8) Cells {
         const trimmed = unicode.trim(line);
@@ -109,12 +109,12 @@ const Cells = struct {
 
     fn next(cells: *Cells, buffer: []u8) ?[]const u8 {
         const raw = cells.nextRaw() orelse return null;
-        return unicode.trim(if (cells.has_escape) unescape(raw, buffer) else raw);
+        return unicode.trim(if (cells.has_escaped_pipe) unescapePipes(raw, buffer) else raw);
     }
 
     fn nextRaw(cells: *Cells) ?[]const u8 {
         const rest = cells.rest orelse return null;
-        cells.has_escape = false;
+        cells.has_escaped_pipe = false;
         var index: usize = 0;
         while (true) {
             index = scan.find(rest, index, "|\\");
@@ -126,23 +126,18 @@ const Cells = struct {
                 cells.rest = rest[index + 1 ..];
                 return rest[0..index];
             }
-            cells.has_escape = true;
+            if (std.mem.startsWith(u8, rest[index + 1 ..], "|")) cells.has_escaped_pipe = true;
             index += 2;
         }
     }
 };
 
-fn unescape(raw: []const u8, buffer: []u8) []const u8 {
+fn unescapePipes(raw: []const u8, buffer: []u8) []const u8 {
     var len: usize = 0;
-    var escaped = false;
-    for (raw) |byte| {
-        if (byte == '\\' and !escaped) {
-            escaped = true;
-            continue;
-        }
+    for (raw, 0..) |byte, index| {
+        if (byte == '\\' and std.mem.startsWith(u8, raw[index + 1 ..], "|")) continue;
         buffer[len] = byte;
         len += 1;
-        escaped = false;
     }
     return buffer[0..len];
 }
