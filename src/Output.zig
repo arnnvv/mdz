@@ -5,6 +5,7 @@ const std = @import("std");
 const entities = @import("entity.zig");
 const memory = @import("memory.zig");
 const scan = @import("scan.zig");
+const unicode = @import("unicode.zig");
 
 const Output = @This();
 
@@ -40,9 +41,7 @@ pub fn title(out: *Output, source: []const u8) void {
         out.proseAttribute(source[index..slash]);
         if (slash == source.len) return;
         index = slash + 1;
-        const escapes = index < source.len and
-            std.ascii.isGraphical(source[index]) and !std.ascii.isAlphanumeric(source[index]);
-        if (escapes) {
+        if (index < source.len and unicode.isAsciiPunctuation(source[index])) {
             out.attribute(source[index..][0..1]);
             index += 1;
         } else {

@@ -40,6 +40,10 @@ pub fn last(source: []const u8) Char {
     return first(source[start..]);
 }
 
+pub fn isAsciiPunctuation(byte: u8) bool {
+    return std.ascii.isGraphical(byte) and !std.ascii.isAlphanumeric(byte);
+}
+
 pub fn isLetterOrNumber(char: u21) bool {
     if (char < 0x80) return std.ascii.isAlphanumeric(@intCast(char));
     return switch (Properties.of(char).category) {
@@ -64,19 +68,6 @@ pub fn isSpace(char: u21) bool {
     };
 }
 
-fn isSeparator(char: u21) bool {
-    return char == 0x2028 or char == 0x2029;
-}
-
-pub fn containsSeparator(source: []const u8) bool {
-    const lead = "\xe2";
-    var index = scan.find(source, 0, lead);
-    while (index < source.len) : (index = scan.find(source, index + 1, lead)) {
-        if (isSeparator(first(source[index..]).code)) return true;
-    }
-    return false;
-}
-
 pub inline fn trimStart(source: []const u8) []const u8 {
     if (source.len == 0 or std.ascii.isGraphical(source[0])) return source;
     return trimSpaceStart(source);
@@ -94,23 +85,18 @@ fn trimSpaceStart(source: []const u8) []const u8 {
 
 pub inline fn trimEnd(source: []const u8) []const u8 {
     if (source.len == 0 or std.ascii.isGraphical(source[source.len - 1])) return source;
-    return trimEndWhile(source, isSpace);
-}
-
-pub inline fn trimEndSeparators(source: []const u8) []const u8 {
-    if (source.len == 0 or source[source.len - 1] < 0x80) return source;
-    return trimEndWhile(source, isSeparator);
+    return trimSpaceEnd(source);
 }
 
 pub inline fn trim(source: []const u8) []const u8 {
     return trimEnd(trimStart(source));
 }
 
-fn trimEndWhile(source: []const u8, comptime matches: fn (u21) bool) []const u8 {
+fn trimSpaceEnd(source: []const u8) []const u8 {
     var rest = source;
     while (rest.len > 0) {
         const char = last(rest);
-        if (!matches(char.code)) break;
+        if (!isSpace(char.code)) break;
         rest.len -= char.len;
     }
     return rest;

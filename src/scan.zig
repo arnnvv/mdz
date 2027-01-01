@@ -4,6 +4,8 @@ pub const block_len = 16;
 pub const Block = @Vector(block_len, u8);
 pub const Mask = u16;
 
+const max_compared = 3;
+
 /// Reads a block at `index`. It may run past the end of `source`, which is always
 /// followed by at least `block_len` readable bytes, so callers must apply `within`.
 pub inline fn load(source: []const u8, index: usize) Block {
@@ -29,7 +31,8 @@ pub inline fn matches(block: Block, comptime set: []const u8) Mask {
 pub inline fn hits(block: Block, comptime set: []const u8) @Vector(block_len, bool) {
     const last = set[set.len - 1];
     if (set.len == 1) return block == @as(Block, @splat(last));
-    if (last >= 0x80) return hits(block, set[0 .. set.len - 1]) | hits(block, &.{last});
+    // Comparing with every byte is faster than the tables below while there are only a few.
+    if (set.len <= max_compared or last >= 0x80) return hits(block, set[0 .. set.len - 1]) | hits(block, &.{last});
 
     const low, const high = comptime tables: {
         var low: [block_len]u8 = @splat(0);

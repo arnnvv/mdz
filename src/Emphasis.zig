@@ -168,8 +168,7 @@ const Side = enum {
     const ascii = table: {
         var sides: [0x80]Side = undefined;
         for (&sides, 0..) |*side, byte| {
-            const is_punctuation = std.ascii.isGraphical(byte) and !std.ascii.isAlphanumeric(byte);
-            side.* = if (is_punctuation) .punctuation else if (unicode.isSpace(byte)) .space else .word;
+            side.* = if (unicode.isAsciiPunctuation(byte)) .punctuation else if (unicode.isSpace(byte)) .space else .word;
         }
         break :table sides;
     };

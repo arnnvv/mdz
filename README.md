@@ -10,6 +10,7 @@ You need Zig 0.17.1 and Bun 1.5.0.
 
 ```sh
 bun build.ts
+bun test
 ```
 
 ## Use
@@ -31,3 +32,6 @@ const html = new TextDecoder().decode(new Uint8Array(memory.buffer, output(), le
 - Raw HTML gets escaped, always.
 - Links can only be `http`, `https`, `mailto` or relative.
 - `[label]: url` has to fit on one line, and doesn't work inside quotes or lists.
+- Indented code is just text. Use fences.
+- The first text in a list item never gets a `<p>`, even with blank lines between items.
+- Two spaces are enough to nest a list, even under `1.`.

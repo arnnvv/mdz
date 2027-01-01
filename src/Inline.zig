@@ -24,15 +24,26 @@ depth: usize = 0,
 links: usize = 0,
 
 pub fn render(out: *Output, scratch: *Scratch, source: []const u8) void {
+    if (renderPlain(out, source)) return;
     var content: Inline = .init(out, scratch, source);
     content.renderRange(0, source.len, .text);
 }
 
+/// Writes `source` if it has nothing to parse, and otherwise leaves the output as it was.
+inline fn renderPlain(out: *Output, source: []const u8) bool {
+    const end = out.copyUntil(source, 0, not_plain);
+    if (end == source.len) return true;
+    out.len -= end;
+    return false;
+}
+
 pub fn renderParagraph(out: *Output, scratch: *Scratch, source: []const u8) void {
-    var paragraph: Inline = .init(out, scratch, source);
-    if (paragraph.renderFigure()) return;
+    if (source[0] == '!') {
+        var paragraph: Inline = .init(out, scratch, source);
+        if (paragraph.renderFigure()) return;
+    }
     out.markup("<p>");
-    paragraph.renderRange(0, source.len, .text);
+    render(out, scratch, source);
     out.markup("</p>");
 }
 
@@ -213,9 +224,13 @@ const resolved_set = "\\`![*_~";
 
 fn renderEscape(content: *Inline, source: []const u8, index: usize) ?usize {
     if (index + 1 == source.len) return null;
-    const end = index + 1 + unicode.first(source[index + 1 ..]).len;
-    content.out.text(source[index + 1 .. end]);
-    return end;
+    const escaped = source[index + 1 ..][0..1];
+    if (escaped[0] == '\n') {
+        content.out.markup("<br>");
+    } else if (unicode.isAsciiPunctuation(escaped[0])) {
+        content.out.text(escaped);
+    } else return null;
+    return index + 2;
 }
 
 fn renderLineEnd(content: *Inline, source: []const u8, start: usize, index: usize) usize {
@@ -478,12 +493,9 @@ fn renderLink(content: *Inline, source: []const u8, index: usize) ?usize {
     const link = content.readLink(source, index) orelse return null;
     const target = url.resolve(link.target.url, content.scratch.plain);
     const opened = content.openLink(target, link.target.title);
-    const label_end = index + 1 + link.label.len;
-    const plain_end = content.out.copyUntil(source[0..label_end], index + 1, not_plain);
-    if (plain_end < label_end) {
-        content.out.len -= plain_end - (index + 1);
+    if (!renderPlain(content.out, link.label)) {
         content.depth += 1;
-        content.renderRange(index + 1, label_end, .label);
+        content.renderRange(index + 1, index + 1 + link.label.len, .label);
         content.depth -= 1;
     }
     if (opened) content.out.markup("</a>");
@@ -521,7 +533,6 @@ fn renderImage(content: *Inline, image: Link, literal: []const u8, wrapper: [2][
 
 fn renderFigure(content: *Inline) bool {
     const source = content.source;
-    if (source[0] != '!') return false;
     if (content.scratch.references.root != null) _ = content.resolveLink(source, 1, true);
     const image = content.readImage(source, 0) orelse return false;
     const caption = unicode.trim(source[image.end..]);
